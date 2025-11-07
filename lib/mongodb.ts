@@ -1,4 +1,4 @@
-import { MongoClient, type Db } from "mongodb"
+import { MongoClient, type Db, type Collection } from "mongodb"
 
 let cachedClient: MongoClient | null = null
 let cachedDb: Db | null = null
@@ -8,17 +8,33 @@ export async function connectToDatabase() {
     return { client: cachedClient, db: cachedDb }
   }
 
-  const client = new MongoClient(process.env.MONGODB_URI!)
-  await client.connect()
-  const db = client.db("telegram_webapp")
+  const mongoUri = process.env.MONGODB_URI
+  if (!mongoUri) {
+    throw new Error("MONGODB_URI environment variable is not defined")
+  }
 
-  cachedClient = client
-  cachedDb = db
+  try {
+    const client = new MongoClient(mongoUri)
+    await client.connect()
+    console.log("[v0] Connected to MongoDB")
 
-  return { client, db }
+    const db = client.db("telegram_webapp")
+    cachedClient = client
+    cachedDb = db
+
+    return { client, db }
+  } catch (error) {
+    console.error("[v0] MongoDB connection error:", error)
+    throw error
+  }
 }
 
 export async function getDatabase() {
   const { db } = await connectToDatabase()
   return db
+}
+
+export async function getCollection<T>(name: string): Promise<Collection<T>> {
+  const db = await getDatabase()
+  return db.collection<T>(name)
 }

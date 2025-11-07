@@ -2,6 +2,7 @@
 
 import type React from "react"
 import { createContext, useContext, useEffect, useState } from "react"
+import type { User } from "./types"
 
 interface TelegramUser {
   id: number
@@ -25,22 +26,12 @@ interface WebApp {
   showPopup: (params: any) => void
 }
 
-interface User {
-  _id?: string
-  telegramId: number
-  firstName: string
-  lastName: string
-  phone?: string
-  room?: string
-  email?: string
-  isAdmin?: boolean
-}
-
 interface TelegramContextType {
   webApp: WebApp | null
   user: User | null
   loading: boolean
   updateUser: (user: Partial<User>) => Promise<void>
+  logout: () => void
 }
 
 const TelegramContext = createContext<TelegramContextType | undefined>(undefined)
@@ -63,12 +54,12 @@ export function TelegramProvider({
     script.onload = async () => {
       const tg = (window as any).Telegram.WebApp
       tg.ready()
+      tg.expand()
       setWebApp(tg)
 
       if (tg.initDataUnsafe?.user) {
         const telegramUser = tg.initDataUnsafe.user
 
-        // Login user
         try {
           const response = await fetch("/api/auth/login", {
             method: "POST",
@@ -87,7 +78,7 @@ export function TelegramProvider({
             setUser(data.user)
           }
         } catch (error) {
-          console.error("Login error:", error)
+          console.error("[v0] Login error:", error)
         } finally {
           setLoading(false)
         }
@@ -96,8 +87,15 @@ export function TelegramProvider({
       }
     }
 
+    script.onerror = () => {
+      console.error("[v0] Telegram Web App script failed to load")
+      setLoading(false)
+    }
+
     return () => {
-      document.body.removeChild(script)
+      if (document.body.contains(script)) {
+        document.body.removeChild(script)
+      }
     }
   }, [])
 
@@ -119,11 +117,20 @@ export function TelegramProvider({
         setUser(data.user)
       }
     } catch (error) {
-      console.error("Update profile error:", error)
+      console.error("[v0] Update profile error:", error)
     }
   }
 
-  return <TelegramContext.Provider value={{ webApp, user, loading, updateUser }}>{children}</TelegramContext.Provider>
+  const logout = () => {
+    setUser(null)
+    localStorage.removeItem("telegramUser")
+  }
+
+  return (
+    <TelegramContext.Provider value={{ webApp, user, loading, updateUser, logout }}>
+      {children}
+    </TelegramContext.Provider>
+  )
 }
 
 export function useTelegram() {
